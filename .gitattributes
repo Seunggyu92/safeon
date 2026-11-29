@@ -1,0 +1,2 @@
+data/*.xml filter=lfs diff=lfs merge=lfs -text
+backups/alert-rdf-originals/*.xml filter=lfs diff=lfs merge=lfs -text

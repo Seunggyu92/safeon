@@ -11,6 +11,8 @@
   <script defer src="assets/leaflet.js"></script>
   <script defer src="assets/catalog.js"></script>
   <script defer src="assets/boundaries.js"></script>
+  <script defer src="assets/config.js"></script>
+  <script defer src="assets/api-integration.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -48,10 +50,12 @@
           <label class="control search" for="alert-query"><span data-icon="search"></span><span class="sr-only">문자 내용 검색</span><input id="alert-query" type="search" placeholder="문자 내용 검색" autocomplete="off"></label>
           <label class="control" for="alert-type"><span class="sr-only">재난 유형</span><select id="alert-type"><option value="">모든 재난 유형</option></select><span data-icon="down"></span></label>
           <label class="control" for="alert-scope">
-            <span class="sr-only">문자 수신 범위</span>
-            <select id="alert-scope"><option value="">모든 수신 범위</option><option value="direct">시·군·구 직접 지정</option><option value="wide">상위 지역·전국 대상</option></select>
+            <span class="sr-only">문자 활용 범위</span>
+            <select id="alert-scope"><option value="all">전체 문자</option><option value="map">지도 활용 가능 문자</option></select>
             <span data-icon="down"></span>
           </label>
+          <label class="control" for="alert-level"><span class="sr-only">긴급등급</span><select id="alert-level"><option value="">모든 긴급등급</option></select></label>
+          <label class="control" for="alert-sort"><span class="sr-only">문자 정렬</span><select id="alert-sort"><option value="created_desc">최신 생성일시순</option><option value="created_asc">오래된 생성일시순</option></select></label>
           <div class="date-range">
             <label for="alert-from"><span>시작일</span><input id="alert-from" type="date"></label>
             <label for="alert-to"><span>종료일</span><input id="alert-to" type="date"></label>
@@ -91,7 +95,7 @@
           <div id="archive-map" aria-label="시·군·구별 재난문자 발송 건수 지도" aria-describedby="archive-map-note"></div>
           <button type="button" class="map-button archive-map-reset" id="archive-map-reset">전국 보기</button>
         </div>
-        <ul class="archive-map-legend" id="archive-map-legend" aria-label="직접 지정 문자 발송 건수 범례"></ul>
+        <ul class="archive-map-legend" id="archive-map-legend" aria-label="현재 필터 문자 발송 건수 범례"></ul>
         <p class="archive-map-selection" id="archive-map-selection" role="status"></p>
         <p class="detail-note" id="archive-map-note"></p>
       </section>

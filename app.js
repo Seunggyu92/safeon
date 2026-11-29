@@ -38,7 +38,8 @@ document.querySelectorAll("[data-icon]").forEach((element) => {
   element.innerHTML = icon(element.dataset.icon);
 });
 
-const { facilities, regions, updates } = window.SAFEON_CATALOG;
+const { regions } = window.SAFEON_CATALOG;
+let facilities = [];
 const geometry = window.SAFEON_BOUNDARIES;
 const shapes = new Map(geometry.features.map((feature) => [feature.properties.code, feature]));
 const archiveDistricts = geometry.features.filter(({ properties: { code, province } }) =>
@@ -162,9 +163,9 @@ function timestamp(value) {
 }
 
 $("data-updates").innerHTML = [
-  ["재난문자 마지막 발송", timestamp(updates.lastSent)],
-  ["재난문자 자료 마지막 갱신", timestamp(updates.alerts)],
-  ["대피시설 자료 마지막 갱신", timestamp(updates.shelters)],
+  ["재난문자 마지막 발송", "API 접속 후 확인"],
+  ["재난문자 자료 마지막 갱신", "API 접속 후 확인"],
+  ["대피시설 자료 마지막 갱신", "원본 갱신 시각 미제공"],
   ["응급의료기관 자료 마지막 갱신", "원본에 갱신 시각 미제공"],
 ].map(([title, value]) => `<dt>${escape(title)}</dt><dd>${escape(value)}</dd>`).join("");
 
@@ -190,7 +191,9 @@ function selectedRegionLabel() {
 }
 
 function distance(row) {
-  if (!row.point || !state.origin) return Infinity;
+  if (!state.origin) return Infinity;
+  if (row.distance_m !== null && row.distance_m !== undefined) return row.distance_m / 1000;
+  if (!row.point) return Infinity;
   if (!distances.has(row.id)) {
     distances.set(row.id, map.distance(state.origin, row.point) / 1000);
   }
@@ -206,20 +209,7 @@ function searchKey(value) {
   return String(value).normalize("NFKC").toLocaleLowerCase("ko").replace(/\s+/g, "");
 }
 
-function facilityRows() {
-  if (!state.nearby && state.region === null) return [];
-  const query = searchKey($("query").value);
-  const includeInactive = $("include-inactive").checked;
-  return facilities.filter((row) =>
-    (state.nearby ? distance(row) <= NEARBY_KM : sameOrChild(state.region, row.region)) &&
-    (state.kind === "all" || row.kind === state.kind) &&
-    (row.kind === "hospital" || includeInactive || row.status === "사용중") &&
-    (!query || searchKey(`${row.name} ${row.address}`).includes(query)),
-  ).sort((a, b) => {
-    if ($("sort").value === "distance" && distance(a) !== distance(b)) return distance(a) - distance(b);
-    return a.name.localeCompare(b.name, "ko");
-  });
-}
+
 
 function makeCard({ id, kind, meta, title, subtitle, aside, active }) {
   const symbol = kind === "alert" ? "bell" : kind;
@@ -240,23 +230,7 @@ function renderList(cards, total, limit) {
     ? `<button class="load-more" type="button" data-action="more">더 보기 · ${count(total - limit)}건</button>` : "");
 }
 
-function renderFacilities() {
-  visibleFacilities = facilityRows();
-  const current = visibleFacilities.find((row) => row.id === state.selectedFacility);
-  if (!current) state.facilityDetailOpen = false;
-  state.selectedFacility = (current || visibleFacilities[0])?.id || "";
-  $("workspace").dataset.detailOpen = String(state.facilityDetailOpen);
-  const basis = state.origin ? (state.demo ? "시연 위치 기준" : "내 위치 기준") : regionLabel(state.region);
-  $("result-count").textContent = state.region !== null || state.nearby ? `${count(visibleFacilities.length)}개 · ${basis}` : "";
-  renderList(visibleFacilities.slice(0, state.facilityLimit).map((row) => makeCard({
-    id: row.id, kind: row.kind, meta: types[row.kind], title: row.name,
-    subtitle: row.address, aside: distanceText(distance(row)),
-    active: row.id === state.selectedFacility && (state.facilityDetailOpen || mobileLayout.matches),
-  })), visibleFacilities.length, state.facilityLimit);
-  if (!visibleFacilities.length) $("results").innerHTML = empty(state.region === null && !state.nearby
-    ? "지역을 선택하면 시설 목록을 볼 수 있어요." : "조건에 맞는 시설이 없어요.");
-  renderFacilityDetail(facilityById.get(state.selectedFacility));
-}
+function renderFacilities() { return apiRenderFacilities(); }
 
 function detailFields(pairs) {
   return `<dl class="detail-grid">${pairs.map(([title, value, isLink]) => {
@@ -291,120 +265,15 @@ function renderFacilityDetail(row) {
     ${row.point ? `<button type="button" class="detail-action" data-action="center">${icon("pin")}지도에서 보기</button>` : ""}`;
 }
 
-function loadMessages() {
-  if (messageLoad) return messageLoad;
-  messageState = "loading";
-  messageLoad = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "assets/messages.js";
-    script.addEventListener("load", resolve, { once: true });
-    script.addEventListener("error", () => { script.remove(); reject(new Error("messages.js")); }, { once: true });
-    document.head.append(script);
-  }).then(() => {
-    const packed = window.SAFEON_MESSAGES;
-    messages = packed.rows.map(([id, type, level, sent, target, text], index) => {
-      const [regionText, regions] = packed.targets[target];
-      const nationwide = regionText.split(",").some((area) => /^전국(?:\s*(?:전체|전역))?$/.test(area.trim()));
-      return { id, index, type, level, sent, text, regionText, regions, nationwide };
-    });
-    const types = [...new Set(messages.map((message) => message.type))].sort((a, b) => a.localeCompare(b, "ko"));
-    $("alert-type").append(...types.map((type) => option(type, type)));
-    const dates = messages.map((message) => message.sent.slice(0, 10)).filter(Boolean).sort();
-    archiveStart = dates[0] || "";
-    archiveEnd = dates.at(-1) || "";
-    for (const id of ["alert-from", "alert-to"]) {
-      $(id).min = archiveStart;
-      $(id).max = archiveEnd;
-    }
-    messageState = "ready";
-  }).catch(() => {
-    messageState = "failed";
-    messageLoad = undefined;
-  });
-  return messageLoad;
-}
+function loadMessages() { return apiLoadMessages(); }
 
-function messageScope(message, region) {
-  if (region === null) return "";
-  if (region === "") {
-    if (message.nationwide || message.regions.some((code) => /^[0-9]{2}0{8}$/.test(code))) return "wide";
-    return message.regions.length ? "direct" : "unknown";
-  }
-  if (message.regions.some((code) => !/^[0-9]{2}0{8}$/.test(code) && sameOrChild(region, code))) return "direct";
-  if (message.nationwide || message.regions.some((code) => sameOrChild(code, region))) return "wide";
-  return "";
-}
 
-function renderAlerts() {
-  const query = searchKey($("alert-query").value);
-  const type = $("alert-type").value;
-  const scope = $("alert-scope").value;
-  const from = $("alert-from").value;
-  const to = $("alert-to").value;
-  const dateProblem = from && to && from > to ? "시작일을 종료일과 같거나 이른 날짜로 선택해 주세요." : "";
-  const problem = dateProblem || (state.region === null ? "지역을 선택하면 과거 문자를 볼 수 있어요." : "");
-  const matches = dateProblem ? [] : messages.filter((message) => {
-    const day = message.sent.slice(0, 10);
-    return (!type || message.type === type) && (!from || day >= from) &&
-      (!to || (day && day <= to)) && (!query || searchKey(message.text).includes(query));
-  });
-  const seen = new Set();
-  visibleAlerts = problem ? [] : matches.filter((message) => {
-    const coverage = messageScope(message, state.region);
-    const id = message.id || message.index;
-    if (!coverage || (scope && coverage !== scope) || seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-  if (!visibleAlerts.some((message) => message === state.selectedAlert)) {
-    state.selectedAlert = visibleAlerts[0] || null;
-  }
-  $("result-count").textContent = `재난문자 ${count(visibleAlerts.length)}건`;
-  renderList(visibleAlerts.slice(0, state.alertLimit).map((message) => makeCard({
-    id: message.index, kind: "alert", meta: `${message.type} · ${message.sent.slice(0, 16)}`,
-    title: message.text, subtitle: message.regionText, aside: ALERT_SCOPES[messageScope(message, state.region)],
-    active: message === state.selectedAlert,
-  })), visibleAlerts.length, state.alertLimit);
-  if (!visibleAlerts.length) $("results").innerHTML = empty(problem || "조건에 맞는 재난문자가 없어요.");
-  renderAlertDetail(state.selectedAlert);
-  renderAlertStats(visibleAlerts, from || archiveStart, to || archiveEnd, problem);
-  if (state.archiveView === "map") renderArchiveMap(matches, from || archiveStart, to || archiveEnd, type, dateProblem);
-}
 
-function renderAlertDetail(message) {
-  if (!message) {
-    $("detail-content").innerHTML = '<h2>문자 상세</h2><p class="detail-subtitle">목록에서 문자를 선택하면 발송 시각, 수신 지역과 원문을 볼 수 있어요.</p>';
-    return;
-  }
-  const scope = ALERT_SCOPES[messageScope(message, state.region)];
-  $("detail-content").innerHTML = `<span class="detail-tag alert">${escape(scope)}</span><h2>${escape(message.type)}</h2>
-    ${detailFields([["발송 시각", timestamp(message.sent)], ["문자 구분", message.level], ["수신 지역", message.regionText]])}
-    <p class="alert-message">${escape(message.text)}</p>`;
-}
+function renderAlerts() { return apiRenderAlerts(); }
 
-function renderAlertStats(alerts, from, to, problem) {
-  const tally = new Map();
-  const scopes = new Map();
-  for (const message of alerts) {
-    tally.set(message.type, (tally.get(message.type) || 0) + 1);
-    const scope = messageScope(message, state.region);
-    scopes.set(scope, (scopes.get(scope) || 0) + 1);
-  }
-  const stats = [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
-  const largest = stats[0]?.[1] || 1;
-  const selectedPeriod = from !== archiveStart || to !== archiveEnd
-    ? ` · 조회 기간 ${escape(from)} ~ ${escape(to)}` : "";
-  $("archive-stats").innerHTML = `<h2>재난 유형별 문자 발송 건수</h2>
-    <p class="detail-subtitle">자료 기간 ${escape(archiveStart)} ~ ${escape(archiveEnd)}</p>
-    ${problem ? "" : `<p class="detail-subtitle">${escape(regionLabel(state.region))}${selectedPeriod}</p>
-      <div class="archive-total"><strong>${count(alerts.length)}건</strong>
-      <span>직접 지정 ${count(scopes.get("direct") || 0)} · 상위 지역·전국 ${count(scopes.get("wide") || 0)}${scopes.has("unknown") ? ` · 지역 미확인 ${count(scopes.get("unknown"))}` : ""}</span></div>`}
-    ${stats.length ? `<div class="chart" role="group" aria-label="재난 유형별 문자 발송 건수 막대그래프">
-      ${stats.map(([type, frequency]) => `<div class="bar-row"><span>${escape(type)}</span>
-        <span class="bar-track" aria-hidden="true"><span class="bar" style="width:${frequency / largest * 100}%"></span></span>
-        <strong>${count(frequency)}건</strong></div>`).join("")}</div>` : empty(problem || "이 기간에 집계할 문자가 없어요.")}
-    ${stats.length ? '<p class="detail-note">같은 문자 ID는 한 번 집계했어요.</p>' : ""}`;
-}
+function renderAlertDetail(message) { return apiRenderAlertDetail(message); }
+
+
 
 function fitArchiveMap() {
   archiveMap.fitBounds(archiveLayer.getBounds(), { padding: [14, 14], animate: false });
@@ -449,20 +318,12 @@ function setupArchiveMap() {
   fitArchiveMap();
 }
 
-function archiveDirectCounts(alerts) {
-  const idsByRegion = new Map();
-  for (const message of alerts) {
-    for (const code of message.regions) {
-      if (!archiveDistrictCodes.has(code)) continue;
-      if (!idsByRegion.has(code)) idsByRegion.set(code, new Set());
-      idsByRegion.get(code).add(message.id || message.index);
-    }
-  }
-  return new Map([...idsByRegion].map(([code, ids]) => [code, ids.size]));
+function archiveDirectCounts() {
+  return new Map((apiStatistics?.by_region || []).map((r) => [r.code, r.count]));
 }
 
 function renderArchiveMap(alerts, from, to, type, dateProblem) {
-  $("archive-map-context").textContent = dateProblem || `${from} ~ ${to} · ${type || "모든 재난 유형"} · 직접 지정`;
+  $("archive-map-context").textContent = dateProblem || `${from} ~ ${to} · ${type || "모든 재난 유형"} · 현재 필터`;
   for (const id of ["archive-map-frame", "archive-map-legend", "archive-map-selection", "archive-map-note"]) {
     $(id).hidden = Boolean(dateProblem);
   }
@@ -484,7 +345,7 @@ function renderArchiveMap(alerts, from, to, type, dateProblem) {
   let selectedText = state.region ? `선택 지역 · ${regionLabel(state.region)}` : "지도에서 지역을 선택하면 해당 지역의 문자 목록을 볼 수 있어요.";
   archiveLayer.eachLayer((layer) => {
     const { code, name } = layer.feature.properties;
-    const matched = archiveDistrictCodes.has(code);
+    const matched = archiveDistrictCodes.has(code) && apiMetadata?.regions.some((r) => r.code === code);
     const frequency = counts.get(code) || 0;
     const selected = Boolean(matched && state.region && (code === state.region ||
       (!archiveDistrictCodes.has(state.region) && sameOrChild(state.region, code))));
@@ -493,7 +354,7 @@ function renderArchiveMap(alerts, from, to, type, dateProblem) {
       color: selected ? "#123e32" : "#fff", weight: selected ? 2.5 : 0.9,
       opacity: 1, fillColor, fillOpacity: 1,
     });
-    const label = matched ? `${regionLabel(code)} · 직접 지정 ${count(frequency)}건` : `${name} · 지역 연결 미확인`;
+    const label = matched ? `${regionLabel(code)} · ${count(frequency)}건` : `${name} · 지역 연결 미확인`;
     layer.getTooltip().getContent().textContent = label;
     if (matched) {
       layer.getElement().setAttribute("aria-label", label);
@@ -502,9 +363,7 @@ function renderArchiveMap(alerts, from, to, type, dateProblem) {
     if (code === state.region) selectedText = label;
   });
   $("archive-map-selection").textContent = selectedText;
-  $("archive-map-note").textContent = $("alert-scope").value === "wide"
-    ? "상위 지역·전국 대상 필터는 문자 목록과 선택 지역 통계에 적용돼요. 지도에는 직접 지정 건수를 표시해요."
-    : "시·군·구가 직접 지정된 문자를 지역마다 문자 ID 기준으로 집계해요. 경계가 없는 지역은 목록에서 확인할 수 있어요.";
+  $("archive-map-note").textContent = "목록·통계와 같은 검색 조건입니다. 해당 지역과 확인된 하위 수신지역의 고유 문자 ID를 집계하며, 상위 지역 발송을 하위 지역에 임의 배분하지 않습니다. 경계 코드·기준 시점이 다른 지역은 연결 미확인으로 표시합니다.";
 }
 
 function drawMarkers() {
@@ -622,7 +481,7 @@ function render(focus = false) {
   } else {
     $("result-count").textContent = "";
     $("results").innerHTML = messageState === "failed"
-      ? empty("재난문자 파일을 불러오지 못했어요.") + '<button type="button" class="load-more" data-action="retry">다시 불러오기</button>'
+      ? empty(apiRequests.alerts.error || "재난문자 API에 연결하지 못했어요.") + '<button type="button" class="load-more" data-action="retry">다시 불러오기</button>'
       : empty("재난문자 자료를 불러오는 중이에요.");
     $("detail-content").innerHTML = "";
     $("archive-stats").innerHTML = "";
@@ -631,6 +490,8 @@ function render(focus = false) {
 
 async function setView(view, focus = false) {
   state.view = view;
+  if (view === "alerts" && state.region === null) state.region = "";
+  apiDetailController?.abort();
   const loading = view === "alerts" && messageState !== "ready" ? loadMessages() : null;
   render(focus);
   if (loading) {
@@ -763,7 +624,7 @@ $("facility-filters").addEventListener("click", (event) => {
 });
 for (const [id, event] of [["query", "input"], ["sort", "change"], ["include-inactive", "change"],
   ["alert-query", "input"], ["alert-type", "change"], ["alert-scope", "change"],
-  ["alert-from", "change"], ["alert-to", "change"]]) {
+  ["alert-from", "change"], ["alert-to", "change"], ["alert-level", "change"], ["alert-sort", "change"]]) {
   $(id).addEventListener(event, () => {
     state.facilityLimit = state.alertLimit = PAGE_SIZE;
     render();
@@ -772,7 +633,7 @@ for (const [id, event] of [["query", "input"], ["sort", "change"], ["include-ina
 $("results").addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  if (button.dataset.action === "retry") setView(state.view);
+  if (button.dataset.action === "retry") apiRetry();
   else if (button.dataset.action === "more") {
     if (state.view === "facilities") state.facilityLimit += PAGE_SIZE;
     else state.alertLimit += PAGE_SIZE;
@@ -781,7 +642,7 @@ $("results").addEventListener("click", (event) => {
     const row = facilityById.get(button.dataset.id);
     if (row) chooseFacility(row, true, true);
   } else if (state.view === "alerts") {
-    state.selectedAlert = messages[Number(button.dataset.id)];
+    state.selectedAlert = messages.find((r) => r.id === button.dataset.id);
     state.archiveView = "message";
     render();
     if (mobileLayout.matches) $("detail").scrollIntoView({ block: "start" });

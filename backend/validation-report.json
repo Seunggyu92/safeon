@@ -1,0 +1,43 @@
+{
+  "source_files": {
+    "shelters": "data\\civil_defense_shelter.rdf.xml",
+    "hospitals": "data\\hospital.rdf__282_29.xml",
+    "alerts": "data\\_EA_B8_B4_EA_B8_89_EC_9E_AC_EB_82_9C_EB_AC_B8_EC_9E_90_RDF_XML.xml"
+  },
+  "triples": {
+    "shelters": 489889,
+    "hospitals": 20010,
+    "alerts": 853493
+  },
+  "counts": {
+    "shelters_objects": 17246,
+    "shelters_declared_areas": 3268,
+    "hospitals_objects": 529,
+    "hospitals_declared_areas": 477,
+    "alerts_objects": 61963,
+    "alert_region_uris": 3648,
+    "alert_region_uris_outside_safeon_scheme": 3648,
+    "missing_coordinates": 0,
+    "missing_name_norm": 0,
+    "missing_road_address": 0,
+    "missing_parcel_address": 0,
+    "missing_category": 0,
+    "missing_phone": 0,
+    "missing_phone_2": 0,
+    "missing_identifier": 0,
+    "duplicate_identifier": 0,
+    "missing_name": 0,
+    "missing_area_link": 0,
+    "invalid_area_link": 0,
+    "undeclared_area_link": 0,
+    "incomplete_coordinates": 0,
+    "invalid_coordinates": 0,
+    "invalid_area_uri": 0,
+    "area_code_mismatch": 0,
+    "conflicting_area_uri": 0
+  },
+  "issues": [],
+  "issues_truncated": false,
+  "area_uri_rule": "https://example.org/safeon/area/{10-digit-code}",
+  "alert_region_uri_note": "Alert region URIs use a separate /emergency-alerts/id/region/{source-id} scheme. No legal-dong mapping was assumed."
+}
