@@ -1,0 +1,89 @@
+{
+  "backup_dir": "..\\rdf-originals-20261129",
+  "files": {
+    "shelters": {
+      "path": "data\\civil_defense_shelter.rdf.xml",
+      "backup": "..\\rdf-originals-20261129\\civil_defense_shelter.rdf.xml",
+      "backup_sha256": "87a8fc745d376ed9925c0088fb68d4f1e3188a98c0a5687c4d7ee8bc429c7159",
+      "current_sha256": "87a8fc745d376ed9925c0088fb68d4f1e3188a98c0a5687c4d7ee8bc429c7159",
+      "uri_replacements": 0,
+      "attribute_replacements": 0,
+      "before": {
+        "declared_regions": 3268,
+        "region_references": 17246,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {}
+      },
+      "after": {
+        "declared_regions": 3268,
+        "region_references": 17246,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {}
+      },
+      "rdf_parse_ok": true,
+      "rdf_triples": 489889
+    },
+    "hospitals": {
+      "path": "data\\hospital.rdf__282_29.xml",
+      "backup": "..\\rdf-originals-20261129\\hospital.rdf__282_29.xml",
+      "backup_sha256": "c4fd57533825fc6f84e6ff85ba1a61e4370db96a3053d85592c332257e086b33",
+      "current_sha256": "c4fd57533825fc6f84e6ff85ba1a61e4370db96a3053d85592c332257e086b33",
+      "uri_replacements": 0,
+      "attribute_replacements": 0,
+      "before": {
+        "declared_regions": 477,
+        "region_references": 529,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {}
+      },
+      "after": {
+        "declared_regions": 477,
+        "region_references": 529,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {}
+      },
+      "rdf_parse_ok": true,
+      "rdf_triples": 20010
+    },
+    "alerts": {
+      "path": "data\\_EA_B8_B4_EA_B8_89_EC_9E_AC_EB_82_9C_EB_AC_B8_EC_9E_90_RDF_XML.xml",
+      "backup": "..\\rdf-originals-20261129\\_EA_B8_B4_EA_B8_89_EC_9E_AC_EB_82_9C_EB_AC_B8_EC_9E_90_RDF_XML.xml",
+      "backup_sha256": "1abc5aa36a0447af8f9b53db95251a6f5f4c38ca2f3a16f9c64fe2d7360b5210",
+      "current_sha256": "1abc5aa36a0447af8f9b53db95251a6f5f4c38ca2f3a16f9c64fe2d7360b5210",
+      "uri_replacements": 0,
+      "attribute_replacements": 0,
+      "before": {
+        "declared_regions": 3648,
+        "region_references": 98788,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {
+          "2": 92,
+          "3": 158,
+          "5": 1120,
+          "1": 9,
+          "4": 2269
+        }
+      },
+      "after": {
+        "declared_regions": 3648,
+        "region_references": 98788,
+        "dangling_region_references": [],
+        "dangling_region_reference_count": 0,
+        "source_region_code_lengths": {
+          "2": 92,
+          "3": 158,
+          "5": 1120,
+          "1": 9,
+          "4": 2269
+        }
+      },
+      "rdf_parse_ok": true,
+      "rdf_triples": 853493
+    }
+  }
+}
