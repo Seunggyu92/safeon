@@ -1,0 +1,178 @@
+{
+  "reference_core": "C:\\Users\\USER\\Documents\\Codex\\2026-12-05\\c-users-user-desktop-safeon-mke\\work\\safeon-publish\\tests\\reference\\safeon-core.js",
+  "reference_sha256": "5d4fadffbe536692e00c8ba0ccb68c59a7793577a99f0dfb19e67021f490988c",
+  "sources": [
+    {
+      "file": "C:\\Users\\USER\\Documents\\Codex\\2026-12-05\\c-users-user-desktop-safeon-mke\\work\\safeon-publish\\data\\civil_defense_shelter_csv.jsonld",
+      "sha256": "a03e54d21dcfc7cf5334aef3a181901e7c6317b7255c4f9b4cc78886a20b0562",
+      "records": 18814
+    },
+    {
+      "file": "C:\\Users\\USER\\Documents\\Codex\\2026-12-05\\c-users-user-desktop-safeon-mke\\work\\safeon-publish\\data\\hospital_flat.jsonld",
+      "sha256": "81dc0d74ccbcfdbf3848b2b7045dd36b41b151ac5d1687e7462817ab7fe1700f",
+      "records": 529
+    },
+    {
+      "file": "C:\\Users\\USER\\Documents\\Codex\\2026-12-05\\c-users-user-desktop-safeon-mke\\work\\safeon-publish\\data\\긴급재난문자_정제완료.jsonld",
+      "sha256": "36f795707134cffbee9e46aa97dc68af7d67773a893b51188fb8d84e80b0bd4f",
+      "records": 60081
+    }
+  ],
+  "cases": [
+    {
+      "params": {},
+      "alerts": 60081,
+      "hospitals": 527,
+      "shelters": 17051,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "view": "map"
+      },
+      "alerts": 42716,
+      "hospitals": 527,
+      "shelters": 17051,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "alert_id": "205211"
+      },
+      "alerts": 1,
+      "hospitals": 6,
+      "shelters": 81,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "alert_id": "205211",
+        "active_only": false
+      },
+      "alerts": 1,
+      "hospitals": 6,
+      "shelters": 83,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "alert_id": "205213"
+      },
+      "alerts": 1,
+      "hospitals": 3,
+      "shelters": 46,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "region_code": "4311000000"
+      },
+      "alerts": 374,
+      "hospitals": 387,
+      "shelters": 13573,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "region_code": "4300000000",
+        "view": "map"
+      },
+      "alerts": 2127,
+      "hospitals": 492,
+      "shelters": 16315,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "region_code": "4311000000",
+        "view": "map",
+        "disaster_type": "3",
+        "start_date": "2024-07-01",
+        "end_date": "2024-07-31"
+      },
+      "alerts": 11,
+      "hospitals": 20,
+      "shelters": 489,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "q": "__safeon_no_result_1199__"
+      },
+      "alerts": 0,
+      "hospitals": 0,
+      "shelters": 0,
+      "province_buckets_match": true,
+      "paging_verified": true
+    },
+    {
+      "params": {
+        "start_date": "2030-01-01",
+        "end_date": "2030-12-31"
+      },
+      "alerts": 0,
+      "hospitals": 0,
+      "shelters": 0,
+      "province_buckets_match": true,
+      "paging_verified": true
+    }
+  ],
+  "full_csv": {
+    "relation_rows": 137412,
+    "unique_alerts": 60081,
+    "region_facility_edges": 48512,
+    "all_reference_edges_match": true
+  },
+  "nearby": [
+    {
+      "kind": "hospital",
+      "id": "A2600008",
+      "radius": 500,
+      "matched": 4,
+      "distance_sorted": true
+    },
+    {
+      "kind": "shelter",
+      "id": "5790000-S200200175",
+      "radius": 3000,
+      "matched": 4,
+      "distance_sorted": true
+    }
+  ],
+  "cross_district": {
+    "hospital": "A1100006",
+    "hospital_code": "1111017700",
+    "shelter": "3010000-S200800013",
+    "shelter_code": "1114016700",
+    "included": true
+  },
+  "map_radii": [
+    {
+      "radius_km": 10,
+      "total": 101,
+      "all_targets_match_paged_results": true
+    },
+    {
+      "radius_km": 20,
+      "total": 167,
+      "all_targets_match_paged_results": true
+    },
+    {
+      "radius_km": 30,
+      "total": 293,
+      "all_targets_match_paged_results": true
+    }
+  ],
+  "selectable_disaster_types": 35,
+  "suncheon_evidence_verified": true,
+  "source_files_unchanged": true,
+  "passed": true
+}

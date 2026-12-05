@@ -106,9 +106,8 @@ def read_hospitals(graph: Graph) -> list[Facility]:
 def read_shelters(graph: Graph) -> list[Facility]:
     records = []
     for subject in graph.subjects(RDF.type, SCHEMA.Place):
-        # Shelter RDF has Place as the top-level facility class. Geo nodes and
-        # PostalAddress nodes have their own, different types.
-        if not str(subject).startswith("https://example.org/safeon/shelter/") or "/" in str(subject).removeprefix("https://example.org/safeon/shelter/"):
+        # JSON-LD source IDs need not use the application's URI prefix.
+        if (subject, RDF.type, SAFEON.Shelter) not in graph:
             continue
         geo = graph.value(subject, SCHEMA.geo)
         lat, lon = _point(graph, geo)

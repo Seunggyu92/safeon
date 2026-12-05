@@ -1,4 +1,4 @@
-"""Source paths. Replacing an RDF file takes effect on the next server start."""
+"""Current JSON-LD sources. File changes take effect on the next server start."""
 
 import os
 from pathlib import Path
@@ -6,13 +6,21 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = PROJECT_ROOT.parent
-SOURCE_ROOT = PROJECT_ROOT / "data" if (PROJECT_ROOT / "data").is_dir() else DATA_ROOT
-ALERT_FILE_NAME = "_EA_B8_B4_EA_B8_89_EC_9E_AC_EB_82_9C_EB_AC_B8_EC_9E_90_RDF_XML.xml"
+SOURCE_ROOT = PROJECT_ROOT / "data"
+ALERT_FILE_NAME = "긴급재난문자_정제완료.jsonld"
+SOURCE_NAMES = {
+    "shelters": "civil_defense_shelter_csv.jsonld",
+    "hospitals": "hospital_flat.jsonld",
+    "alerts": ALERT_FILE_NAME,
+}
 
 
 def source_paths() -> dict[str, Path]:
-    return {
-        "shelters": Path(os.environ.get("SAFEON_SHELTER_RDF", SOURCE_ROOT / "civil_defense_shelter.rdf.xml")),
-        "hospitals": Path(os.environ.get("SAFEON_HOSPITAL_RDF", SOURCE_ROOT / "hospital.rdf__282_29.xml")),
-        "alerts": Path(os.environ.get("SAFEON_ALERT_RDF", SOURCE_ROOT / ALERT_FILE_NAME)),
-    }
+    paths = {}
+    for kind, name in SOURCE_NAMES.items():
+        prefix = {"shelters": "SHELTER", "hospitals": "HOSPITAL", "alerts": "ALERT"}[kind]
+        default = SOURCE_ROOT / name
+        if not default.is_file():
+            default = DATA_ROOT / name
+        paths[kind] = Path(os.environ.get(f"SAFEON_{prefix}_JSONLD") or default)
+    return paths

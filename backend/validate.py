@@ -1,4 +1,4 @@
-"""Validate all supplied RDF/XML files and write a reproducible report."""
+"""Validate the current JSON-LD sources and write a reproducible report."""
 
 import json
 from pathlib import Path

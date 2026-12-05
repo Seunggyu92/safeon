@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const icons = {
+  connections: '<circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/>',
   shield: '<path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15m6-12v15"/>',
   bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
@@ -26,7 +27,7 @@ const SEJONG = "3611000000";
 const DEMO_POINT = [36.6424, 127.489];
 const KOREA_CENTER = [36.3, 127.75];
 const PAGE_SIZE = 36;
-const NEARBY_KM = 30;
+const DEFAULT_RADIUS_KM = 30;
 const mobileLayout = matchMedia("(max-width: 760px)");
 const compactDesktop = matchMedia("(min-width: 761px) and (max-width: 1199px)");
 const ALERT_SCOPES = { direct: "시·군·구 직접 지정", wide: "상위 지역·전국 대상", unknown: "지역 코드 미확인" };
@@ -51,7 +52,8 @@ const state = {
   view: "facilities", region: null, kind: "all", origin: null,
   demo: false, nearby: false, selectedFacility: "", selectedAlert: null,
   facilityDetailOpen: false, archiveView: "message",
-  facilityLimit: PAGE_SIZE, alertLimit: PAGE_SIZE, locationNotice: "",
+  facilityLimit: PAGE_SIZE, alertLimit: PAGE_SIZE, locationNotice: "", radiusKm: DEFAULT_RADIUS_KM,
+  locationAccuracy: null,
 };
 let messages = [];
 let archiveStart = "";
@@ -75,7 +77,11 @@ map.attributionControl.addAttribution(
 setupBackgroundMap();
 const markerLayer = L.layerGroup().addTo(map);
 const positionLayer = L.layerGroup().addTo(map);
-map.on("moveend", drawMarkers);
+let facilityMapTimer;
+map.on("moveend", () => {
+  clearTimeout(facilityMapTimer);
+  facilityMapTimer = setTimeout(drawMarkers, 120);
+});
 if (typeof ResizeObserver === "function") {
   new ResizeObserver(() => map.invalidateSize({ pan: false, debounceMoveend: true }))
     .observe($("map"));
@@ -186,8 +192,12 @@ function regionLabel(code) {
   return code === null ? "지역 선택" : (regions[code] || "전국");
 }
 
+function positionLabel() {
+  return state.demo ? "시연 위치" : state.locationAccuracy > 1000 ? "추정 위치" : "내 위치";
+}
+
 function selectedRegionLabel() {
-  return state.nearby ? `내 위치 반경 ${NEARBY_KM} km` : regionLabel(state.region);
+  return state.nearby ? `${positionLabel()} 반경 ${state.radiusKm} km` : regionLabel(state.region);
 }
 
 function distance(row) {
@@ -241,28 +251,38 @@ function detailFields(pairs) {
   }).join("")}</dl>`;
 }
 
+function facilityDirectionsUrl(row) {
+  if (row.point?.length !== 2 || !row.point.every(Number.isFinite)) return null;
+  const [lat, lon] = row.point;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return `https://map.kakao.com/link/to/${encodeURIComponent(row.name || "선택 시설")},${lat},${lon}`;
+}
+
 function renderFacilityDetail(row) {
   if (!row) {
     $("detail-content").innerHTML = '<h2>시설 상세</h2><p class="detail-subtitle">목록에서 시설을 선택하면 주소와 세부 정보를 볼 수 있어요.</p>';
     return;
   }
   const shelter = row.kind === "shelter";
-  const capacity = /^\d+$/.test(row.capacity || "") ? `${count(Number(row.capacity))}명` : row.capacity;
+  const capacity = /^\d+$/.test(String(row.capacity ?? "")) ? `${count(Number(row.capacity))}명` : row.capacity;
   const fields = shelter ? [
-    ["운영 상태 · 원본", row.status], ["수용 인원", capacity], ["시설 구분", row.category],
-    ["지상·지하 구분", row.level], ["시설 정보 갱신", timestamp(row.updated)],
-  ] : [["기관 유형", row.category], ["운영 상태", "실시간 정보 미제공"], ["연락처", row.phone, true]];
+    ["운영 상태 · 원본", row.status], ["최대 수용 인원", capacity],
+    ["지상·지하 구분", row.level],
+  ] : [["연락처", row.phone, true]];
+  const directionsUrl = facilityDirectionsUrl(row);
   const km = distance(row);
   $("detail-content").innerHTML = `<div class="facility-detail-top">
     <span class="detail-tag ${row.kind}"><i class="category-dot ${row.kind}"></i>${types[row.kind]}</span>
     <button type="button" class="facility-detail-close" data-action="close" aria-label="시설 상세 닫기" title="시설 상세 닫기">${icon("close")}</button>
     </div>
     <h2>${escape(row.name || "시설명 미제공")}</h2><p class="detail-subtitle">${escape(row.address || "주소 미제공")}</p>
-    ${Number.isFinite(km) ? `<div class="distance-panel"><span>${state.demo ? "시연 위치" : "내 위치"}에서 직선거리</span>
+    ${Number.isFinite(km) ? `<div class="distance-panel"><span>${positionLabel()}에서 직선거리</span>
       <strong>${distanceText(km)}</strong></div>` : ""}
-    ${detailFields(fields)}
+    ${detailFields(fields.filter(([, value]) => value !== null && value !== undefined && value !== ""))}
+    ${shelter ? "" : '<p class="detail-note">진료 가능 여부는 방문 전 병원에 문의해 주세요.</p>'}
     ${row.note ? `<p class="detail-note">${escape(row.note)} · 주소는 목록에서 확인할 수 있어요.</p>` : ""}
-    ${row.point ? `<button type="button" class="detail-action" data-action="center">${icon("pin")}지도에서 보기</button>` : ""}`;
+    <div class="detail-actions">${row.point ? `<button type="button" class="detail-action" data-action="center">${icon("pin")}지도에서 보기</button>` : ""}
+    ${directionsUrl ? `<a class="detail-action directions-action" href="${escape(directionsUrl)}" target="_blank" rel="noopener noreferrer">${icon("map")}카카오맵 길찾기 ↗</a>` : ""}</div>`;
 }
 
 function loadMessages() { return apiLoadMessages(); }
@@ -319,11 +339,15 @@ function setupArchiveMap() {
 }
 
 function archiveDirectCounts() {
-  return new Map((apiStatistics?.by_region || []).map((r) => [r.code, r.count]));
+  const linkedCodes = new Set((apiMetadata?.regions || []).map((r) => r.code));
+  // Use only the linked districts actually painted on the map for its color scale.
+  return new Map((apiMapStatistics?.by_region || [])
+    .filter((r) => archiveDistrictCodes.has(r.code) && linkedCodes.has(r.code))
+    .map((r) => [r.code, r.count]));
 }
 
 function renderArchiveMap(alerts, from, to, type, dateProblem) {
-  $("archive-map-context").textContent = dateProblem || `${from} ~ ${to} · ${type || "모든 재난 유형"} · 현재 필터`;
+  $("archive-map-context").textContent = dateProblem || `${from} ~ ${to} · ${type || "모든 재난 유형"} · 전국 지역별 비교`;
   for (const id of ["archive-map-frame", "archive-map-legend", "archive-map-selection", "archive-map-note"]) {
     $(id).hidden = Boolean(dateProblem);
   }
@@ -363,44 +387,104 @@ function renderArchiveMap(alerts, from, to, type, dateProblem) {
     if (code === state.region) selectedText = label;
   });
   $("archive-map-selection").textContent = selectedText;
-  $("archive-map-note").textContent = "목록·통계와 같은 검색 조건입니다. 해당 지역과 확인된 하위 수신지역의 고유 문자 ID를 집계하며, 상위 지역 발송을 하위 지역에 임의 배분하지 않습니다. 경계 코드·기준 시점이 다른 지역은 연결 미확인으로 표시합니다.";
+  $("archive-map-note").textContent = "지도는 전국 지역별 건수를 비교합니다. 검색·기간·재난 유형·긴급등급·문자 활용 범위를 적용하며, 지역 선택은 목록과 통계에만 적용합니다. 색상 구간은 지도에 표시되는 시·군·구 건수 기준입니다. 해당 지역과 확인된 하위 수신지역의 고유 문자 ID를 집계하며, 상위 지역 발송을 하위 지역에 임의 배분하지 않습니다. 경계 코드·기준 시점이 다른 지역은 연결 미확인으로 표시합니다.";
+}
+
+function groupFacilityMarkers(rows, project, cellSize = 54) {
+  const groups = new Map();
+  for (const row of rows) {
+    const point = project(row.point);
+    const key = `${Math.floor(point.x / cellSize)}:${Math.floor(point.y / cellSize)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.values()];
+}
+
+function drawFacilityMarker(row) {
+  const active = state.selectedFacility === row.id && (state.facilityDetailOpen || mobileLayout.matches);
+  const marker = L.marker(row.point, {
+    icon: L.divIcon({ className: "",
+      html: `<span class="map-pin ${row.kind}${active ? " active" : ""}">${icon(row.kind)}</span>`,
+      iconSize: [31, 31], iconAnchor: [15, 15] }),
+    alt: `${types[row.kind]} ${row.name}`, title: row.name, zIndexOffset: active ? 400 : 0,
+  }).addTo(markerLayer);
+  const tooltip = document.createElement("span");
+  tooltip.textContent = row.name;
+  marker.bindTooltip(tooltip, { direction: "top", className: "facility-tooltip" });
+  marker.on("click", () => chooseFacility(row, false, true));
+}
+
+function showFacilityCluster(rows, point) {
+  const content = document.createElement("div");
+  content.className = "cluster-popup";
+  const heading = document.createElement("strong");
+  heading.textContent = `이곳의 시설 ${count(rows.length)}개`;
+  content.append(heading);
+  const zoom = document.createElement("button");
+  zoom.type = "button"; zoom.className = "cluster-zoom"; zoom.textContent = "확대해서 보기";
+  zoom.addEventListener("click", () => {
+    map.closePopup();
+    map.fitBounds(L.latLngBounds(rows.map((row) => row.point)), {
+      padding: [30, 30], maxZoom: Math.min(19, map.getZoom() + 3), animate: false,
+    });
+  });
+  content.append(zoom);
+  const list = document.createElement("div");
+  list.className = "cluster-facilities";
+  for (const row of rows) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${types[row.kind]} · ${row.name}`;
+    button.addEventListener("click", () => { map.closePopup(); chooseFacility(row, true, true); });
+    list.append(button);
+  }
+  content.append(list);
+  L.popup({ maxWidth: 290 }).setLatLng(point).setContent(content).openOn(map);
 }
 
 function drawMarkers() {
   markerLayer.clearLayers();
+  const rows = apiMapFacilityRows();
   if (state.view !== "facilities") return;
-  const bounds = map.getBounds().pad(.06);
-  let markerCount = 0;
-  for (const row of visibleFacilities) {
-    if (!row.point || !bounds.contains(row.point)) continue;
-    const active = state.selectedFacility === row.id && (state.facilityDetailOpen || mobileLayout.matches);
-    if (markerCount >= 200 && !active) continue;
-    markerCount++;
-    const marker = L.marker(row.point, {
-      icon: L.divIcon({
-        className: "",
-        html: `<span class="map-pin ${row.kind}${active ? " active" : ""}">${icon(row.kind)}</span>`,
-        iconSize: [31, 31], iconAnchor: [15, 15],
-      }),
-      alt: `${types[row.kind]} ${row.name}`, title: row.name, zIndexOffset: active ? 400 : 0,
-    }).addTo(markerLayer);
-    const tooltip = document.createElement("span");
-    tooltip.textContent = row.name;
-    marker.bindTooltip(tooltip, { direction: "top", className: "facility-tooltip" });
-    marker.on("click", () => chooseFacility(row, false, true));
+  const selected = state.facilityDetailOpen ? facilityById.get(state.selectedFacility) : null;
+  const groups = groupFacilityMarkers(rows.filter((row) => row.id !== selected?.id),
+    (point) => map.latLngToContainerPoint(point));
+  let clusters = 0;
+  for (const group of groups) {
+    if (group.length === 1) { drawFacilityMarker(group[0]); continue; }
+    clusters++;
+    const point = [0, 1].map((axis) => group.reduce((sum, row) => sum + row.point[axis], 0) / group.length);
+    const kind = group.every((row) => row.kind === "hospital") ? "hospital"
+      : group.every((row) => row.kind === "shelter") ? "shelter" : "mixed";
+    L.marker(point, {
+      icon: L.divIcon({ className: "", html: `<span class="facility-cluster ${kind}">${count(group.length)}</span>`,
+        iconSize: [42, 42], iconAnchor: [21, 21] }),
+      alt: `시설 ${group.length}개 묶음`, title: `시설 ${group.length}개 · 눌러서 목록 보기`,
+    }).addTo(markerLayer).on("click", () => showFacilityCluster(group, point));
+  }
+  if (selected?.point && map.getBounds().contains(selected.point)) drawFacilityMarker(selected);
+  if (apiFacilityMap.status === "ready") {
+    $("map-results").textContent = rows.length
+      ? `지도 영역 ${count(rows.length)}개${clusters ? ` · 숫자는 묶인 시설 수 (${count(clusters)}곳)` : ""}`
+      : "이 지도 영역에는 조건에 맞는 시설이 없어요.";
   }
 }
 
 function drawPosition() {
   positionLayer.clearLayers();
   if (!state.origin) return;
+  if (!state.demo && state.locationAccuracy > 0) {
+    L.circle(state.origin, { radius: state.locationAccuracy, color: "#2469dd", weight: 1,
+      fillColor: "#2469dd", fillOpacity: .08, interactive: false }).addTo(positionLayer);
+  }
   const marker = L.marker(state.origin, {
     zIndexOffset: 650,
     icon: L.divIcon({ className: "", html: `<span class="user-point${state.demo ? " demo" : ""}"></span>`,
       iconSize: [19, 19], iconAnchor: [9, 9] }),
-    alt: state.demo ? "청주 시연 위치" : "내 현재 위치",
+    alt: state.demo ? "청주 시연 위치" : positionLabel(),
   }).addTo(positionLayer);
-  marker.bindTooltip(state.demo ? "청주 시연 위치" : "내 현재 위치");
+  marker.bindTooltip(state.demo ? "청주 시연 위치" : `${positionLabel()}${state.locationAccuracy !== null ? ` · 정확도 약 ±${distanceText(state.locationAccuracy / 1000)}` : ""}`);
 }
 
 function targetShapes(codes) {
@@ -420,7 +504,8 @@ function updateMap(focus = false) {
   $("map-context").textContent = state.region === null && !state.nearby
     ? "주변 안전시설" : `${selectedRegionLabel()} · 시설 지도`;
   if (focus) {
-    if (state.nearby) map.setView(state.origin, 14);
+    if (state.nearby) map.fitBounds(L.latLng(state.origin).toBounds(state.radiusKm * 2000),
+      { padding: [30, 35], maxZoom: 15, animate: false });
     else focusRegion();
   }
   drawMarkers();
@@ -445,6 +530,14 @@ function focusRegion() {
 
 function render(focus = false) {
   const { view } = state;
+  const connectionsView = view === "connections";
+  $("workspace").hidden = connectionsView;
+  $("connections").hidden = !connectionsView;
+  if (connectionsView) {
+    document.querySelectorAll("[data-tab]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.tab === view)));
+    renderConnections();
+    return;
+  }
   const isFacilities = view === "facilities";
   $("workspace").dataset.view = view;
   $("browse-title").textContent = isFacilities ? "주변 안전시설" : "재난문자 이력";
@@ -454,6 +547,11 @@ function render(focus = false) {
   $("sort").querySelector('option[value="distance"]').disabled = !state.origin;
   if (!state.origin) $("sort").value = "name";
   $("region").value = state.region ?? "select-region";
+  $("radius").value = String(state.radiusKm);
+  $("radius").disabled = $("nearby-search").disabled = !state.origin;
+  $("radius-note").textContent = state.origin
+    ? `${positionLabel()}에서 직선거리로 검색합니다.`
+    : "내 위치 또는 시연 위치를 선택하면 반경을 검색할 수 있어요.";
   $("location-hint").textContent = state.locationNotice;
   $("location-hint").hidden = !state.locationNotice;
   const mapWasHidden = $("map-panel").hidden;
@@ -490,6 +588,7 @@ function render(focus = false) {
 
 async function setView(view, focus = false) {
   state.view = view;
+  if (view !== "facilities") apiClearMapFacilities();
   if (view === "alerts" && state.region === null) state.region = "";
   apiDetailController?.abort();
   const loading = view === "alerts" && messageState !== "ready" ? loadMessages() : null;
@@ -501,6 +600,8 @@ async function setView(view, focus = false) {
 }
 
 function chooseFacility(row, center, scroll) {
+  if (!row) return;
+  facilityById.set(row.id, row);
   state.selectedFacility = row.id;
   state.facilityDetailOpen = true;
   render();
@@ -563,17 +664,22 @@ function cancelPositionRequest() {
 
 function selectRegion(code) {
   cancelPositionRequest();
+  state.linkedAlert = null;
   state.region = code;
   state.nearby = false;
   state.facilityLimit = state.alertLimit = PAGE_SIZE;
   render(true);
 }
 
-function setPosition(point, demo, initial = false) {
+function setPosition(point, demo, initial = false, accuracy = null) {
   cancelPositionRequest();
   if (!state.origin) $("sort").value = "distance";
   state.origin = point;
   state.demo = demo;
+  state.locationAccuracy = !demo && Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : null;
+  state.locationNotice = demo ? "청주 시연 위치를 사용 중입니다. 실제 위치는 ‘내 위치’로 확인해 주세요."
+    : state.locationAccuracy !== null ? `브라우저 위치 정확도 약 ±${distanceText(state.locationAccuracy / 1000)}.${state.locationAccuracy > 1000 ? " 오차 범위가 커서 실제 위치와 다를 수 있어요." : ""}`
+    : "브라우저가 전달한 위치를 사용합니다. 정확도 정보는 제공되지 않았어요.";
   state.nearby = !demo;
   state.region = demo ? CHEONGJU : regionAt(point);
   state.facilityLimit = state.alertLimit = PAGE_SIZE;
@@ -585,29 +691,81 @@ function setPosition(point, demo, initial = false) {
   else {
     $("query").value = "";
     setView("facilities", true);
-    toast(demo ? "청주 시연 위치로 돌아왔어요." : "내 위치를 기준으로 주변 시설을 표시해요.");
+    toast(demo ? "청주 시연 위치를 사용합니다." : `${positionLabel()}를 기준으로 주변 시설을 표시해요.`);
   }
 }
 
 function findPosition(initial = false) {
+  const discardDemo = state.demo;
+  if (discardDemo) {
+    // A failed location request must never leave the demo coordinate as its result.
+    cancelPositionRequest();
+    state.origin = null; state.demo = false; state.locationAccuracy = null;
+    state.nearby = false; state.region = null;
+    state.selectedFacility = ""; state.facilityDetailOpen = false;
+    distances = new Map();
+    drawPosition();
+  }
   if (!navigator.geolocation) {
     state.locationNotice = "이 브라우저에서는 위치를 확인할 수 없어요. 지역을 선택해 주세요.";
-    render();
+    render(discardDemo);
     return;
   }
   const request = ++locationRequest;
   $("locate").disabled = true;
   state.locationNotice = "현재 위치를 확인하고 있어요.";
-  render();
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    if (request === locationRequest) setPosition([coords.latitude, coords.longitude], false, initial);
-  }, ({ code }) => {
+  render(discardDemo);
+  const failed = ({ code }) => {
     if (request !== locationRequest) return;
     cancelPositionRequest();
-    state.locationNotice = code === 1 ? "위치 권한이 꺼져 있어요. 지역을 직접 선택할 수 있어요."
-      : "현재 위치를 확인할 수 없어요. 지역을 직접 선택할 수 있어요.";
-    render();
-  }, { timeout: 10000, maximumAge: 30000 });
+    state.locationNotice = code === 1 ? "위치 권한이 꺼져 있어요. 브라우저에서 위치를 허용한 뒤 ‘내 위치’를 다시 눌러주세요. 지역을 직접 선택할 수도 있어요."
+      : code === 3 ? "위치 확인 시간이 초과됐어요. ‘내 위치’를 다시 누르거나 지역을 선택해 주세요."
+      : "브라우저에서 현재 위치를 확인할 수 없어요. 지역을 직접 선택해 주세요.";
+    render(discardDemo);
+    if (!initial) toast(state.locationNotice);
+  };
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (request !== locationRequest) return;
+    if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
+        Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180) { failed({ code: 2 }); return; }
+    setPosition([coords.latitude, coords.longitude], false, initial, coords.accuracy);
+  }, failed, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+
+function searchNearby() {
+  if (!state.origin) return;
+  const radius = Number($("radius").value);
+  if (![1, 3, 5, 10, 30].includes(radius)) return;
+  state.radiusKm = radius;
+  state.nearby = true;
+  state.region = regionAt(state.origin);
+  state.facilityLimit = PAGE_SIZE;
+  state.facilityDetailOpen = false;
+  state.selectedFacility = "";
+  render(true);
+}
+
+function resetFilters() {
+  cancelPositionRequest();
+  state.linkedAlert = null;
+  state.region = "";
+  state.nearby = false;
+  state.facilityLimit = state.alertLimit = PAGE_SIZE;
+  if (state.view === "facilities") {
+    $("query").value = "";
+    $("include-inactive").checked = false;
+    $("sort").value = state.origin ? "distance" : "name";
+    state.kind = "all";
+    state.radiusKm = DEFAULT_RADIUS_KM;
+    state.selectedFacility = "";
+    state.facilityDetailOpen = false;
+  } else {
+    for (const id of ["alert-query", "alert-type", "alert-level", "alert-from", "alert-to"]) $(id).value = "";
+    $("alert-scope").value = "all";
+    $("alert-sort").value = "created_desc";
+    state.selectedAlert = null;
+  }
+  render(true);
 }
 
 document.querySelector(".navigation").addEventListener("click", (event) => {
@@ -615,6 +773,12 @@ document.querySelector(".navigation").addEventListener("click", (event) => {
   if (button) setView(button.dataset.tab, true);
 });
 $("region").addEventListener("change", () => selectRegion($("region").value));
+$("radius").addEventListener("change", searchNearby);
+$("nearby-search").addEventListener("click", searchNearby);
+$("reset-filters").addEventListener("click", resetFilters);
+$("map-results").addEventListener("click", (event) => {
+  if (event.target.closest("[data-map-retry]")) { apiFacilityMap.key = null; drawMarkers(); }
+});
 $("facility-filters").addEventListener("click", (event) => {
   const button = event.target.closest("[data-kind]");
   if (!button) return;
@@ -626,6 +790,7 @@ for (const [id, event] of [["query", "input"], ["sort", "change"], ["include-ina
   ["alert-query", "input"], ["alert-type", "change"], ["alert-scope", "change"],
   ["alert-from", "change"], ["alert-to", "change"], ["alert-level", "change"], ["alert-sort", "change"]]) {
   $(id).addEventListener(event, () => {
+    state.linkedAlert = null;
     state.facilityLimit = state.alertLimit = PAGE_SIZE;
     render();
   });
@@ -642,6 +807,7 @@ $("results").addEventListener("click", (event) => {
     const row = facilityById.get(button.dataset.id);
     if (row) chooseFacility(row, true, true);
   } else if (state.view === "alerts") {
+    state.linkedAlert = null;
     state.selectedAlert = messages.find((r) => r.id === button.dataset.id);
     state.archiveView = "message";
     render();

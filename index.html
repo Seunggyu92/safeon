@@ -7,13 +7,15 @@
   <meta name="description" content="우리 동네 재난문자 이력을 살펴보고 주변 민방위 대피시설과 응급의료기관을 미리 확인합니다.">
   <title>SafeOn · 재난안전 지도</title>
   <link rel="stylesheet" href="assets/leaflet.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261205-facilities">
   <script defer src="assets/leaflet.js"></script>
   <script defer src="assets/catalog.js"></script>
   <script defer src="assets/boundaries.js"></script>
   <script defer src="assets/config.js"></script>
-  <script defer src="assets/api-integration.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="assets/api-integration.js?v=20261205-connections-v2"></script>
+  <script defer src="app.js?v=20261205-connections-v2"></script>
+  <link rel="stylesheet" href="assets/connections.css?v=20261205-type-map">
+  <script defer src="assets/connections.js?v=20261205-individual-codes"></script>
 </head>
 <body>
   <header class="topbar">
@@ -24,6 +26,7 @@
     <nav class="navigation" aria-label="주 메뉴">
       <button type="button" data-tab="facilities" class="nav-item" aria-pressed="true"><span data-icon="map"></span>시설 찾기</button>
       <button type="button" data-tab="alerts" class="nav-item" aria-pressed="false"><span data-icon="bell"></span>재난문자 이력</button>
+      <button type="button" data-tab="connections" class="nav-item" aria-pressed="false"><span data-icon="connections"></span>데이터 연결</button>
     </nav>
     <details class="data-details">
       <summary><span class="status-dot"></span>데이터 갱신 <span class="chevron" data-icon="down"></span></summary>
@@ -45,6 +48,11 @@
             <button type="button" data-kind="hospital" aria-pressed="false"><span class="category-dot hospital"></span>응급의료기관</button>
           </div>
           <label class="check-control"><input type="checkbox" id="include-inactive">사용중 외 대피시설 포함</label>
+          <div class="nearby-controls">
+            <label class="control" for="radius"><span class="sr-only">주변 검색 반경</span><select id="radius" aria-describedby="radius-note" disabled><option value="1">반경 1 km</option><option value="3">반경 3 km</option><option value="5">반경 5 km</option><option value="10">반경 10 km</option><option value="30" selected>반경 30 km</option></select><span data-icon="down"></span></label>
+            <button type="button" class="nearby-button" id="nearby-search" disabled>반경 검색</button>
+          </div>
+          <p class="control-note" id="radius-note">내 위치 또는 시연 위치를 선택하면 반경을 검색할 수 있어요.</p>
         </div>
         <div id="alert-controls" hidden>
           <label class="control search" for="alert-query"><span data-icon="search"></span><span class="sr-only">문자 내용 검색</span><input id="alert-query" type="search" placeholder="문자 내용 검색" autocomplete="off"></label>
@@ -61,6 +69,7 @@
             <label for="alert-to"><span>종료일</span><input id="alert-to" type="date"></label>
           </div>
         </div>
+        <button type="button" class="filter-reset" id="reset-filters" title="지역과 검색 조건을 초기화합니다"><span data-icon="reset"></span>필터 초기화</button>
       </div>
       <div class="results-head" id="results-head">
         <p id="result-count" aria-live="polite"></p>
@@ -80,6 +89,7 @@
         <span><i class="category-dot shelter"></i>대피시설</span><span><i class="category-dot hospital"></i>응급의료기관</span>
       </div>
       <div class="map-background-label" id="map-background-label" role="status" hidden></div>
+      <div class="map-results" id="map-results" role="status" aria-live="polite" hidden></div>
       <div class="map-status" id="map-status" role="status" hidden></div>
     </section>
     <section class="detail" id="detail" aria-label="선택 항목 상세">
@@ -101,6 +111,55 @@
       </section>
     </section>
     <section class="archive-stats" id="archive-stats" aria-label="재난문자 발송 통계" hidden></section>
+  </main>
+  <main id="connections" class="connections" aria-label="데이터 연결 탐색" hidden>
+    <aside class="connection-filters">
+      <p class="connection-eyebrow">SAFEON DATA EXPLORER</p>
+      <h1>데이터 연결</h1>
+      <p class="connection-intro">문자의 수신지역과 안전시설이 어떻게 연결되는지 살펴보세요.</p>
+      <div class="segments" id="conn-mode"><button type="button" data-conn-mode="K1" aria-pressed="true">K1 지역 연결</button><button type="button" data-conn-mode="K2" aria-pressed="false">K2 주변 시설</button></div>
+      <form id="conn-form">
+        <section id="conn-k1-controls">
+          <label class="connection-label" for="conn-region">지역</label><div class="control"><select id="conn-region"><option value="">전국</option></select></div>
+          <label class="connection-label" for="conn-query">문자 본문 검색</label><div class="control"><input id="conn-query" type="search" placeholder="검색어 입력"></div>
+          <label class="connection-label" for="conn-type">재난유형</label><div class="control"><select id="conn-type"><option value="">모든 재난유형</option></select></div>
+          <label class="connection-label" for="conn-scope">문자 활용 범위</label><div class="control"><select id="conn-scope"><option value="all">전체 문자</option><option value="map">지도 활용 대상 문자</option></select></div>
+          <div class="date-range"><label for="conn-from"><span>시작일</span><input id="conn-from" type="date"></label><label for="conn-to"><span>종료일</span><input id="conn-to" type="date"></label></div>
+          <label class="connection-label" for="conn-alert-id">개별 문자 연결 · 선택 사항</label><div class="control"><input id="conn-alert-id" type="text" placeholder="문자 일련번호로 확인"></div>
+        </section>
+        <section id="conn-k2-controls" hidden>
+          <label class="connection-label" for="conn-source-kind">기준 시설 종류</label><div class="control"><select id="conn-source-kind"><option value="shelter">대피시설</option><option value="hospital">병원</option></select></div>
+          <label class="connection-label" for="conn-source-query">시설명·주소·ID 검색</label><div class="control"><input id="conn-source-query" type="search" placeholder="기준 시설을 찾아 선택하세요"></div>
+          <button type="button" class="connection-button secondary" id="conn-source-search">시설 검색</button>
+          <div id="conn-source-results" class="connection-source-results"></div>
+          <p id="conn-source-selection" class="connection-selected">기준 시설을 선택해 주세요.</p>
+          <label class="connection-label" for="conn-radius">직선거리 반경</label><div class="control"><select id="conn-radius"><option value="10000">10km</option><option value="20000">20km</option><option value="30000">30km</option></select></div>
+          <p class="connection-help">다른 종류의 시설을 전국에서 비교합니다. 행정구역 경계는 제한하지 않습니다.</p>
+        </section>
+        <label class="check-control"><input id="conn-active" type="checkbox" checked>사용중 대피시설만 포함</label>
+        <div class="connection-form-actions"><button type="submit" class="connection-button">연결 검색</button><button type="button" id="conn-reset" class="connection-button secondary">초기화</button></div>
+      </form>
+      <div id="conn-sources" class="connection-source-note"></div>
+      <p class="connection-help">K4는 문자 기간과 추이, K5는 재난유형 필터에 사용합니다. 현재 시설 기록으로 과거의 운영 여부나 재난별 이용 적합성을 판단하지 않습니다.</p>
+    </aside>
+    <section class="connection-main">
+      <header class="connection-heading"><div><p class="connection-eyebrow">EXPLORE THE CONNECTIONS</p><h2 id="conn-title">재난문자와 안전시설</h2></div><div class="connection-exports"><button type="button" id="conn-svg" class="connection-button secondary">연결도 SVG</button><button type="button" id="conn-csv" class="connection-button secondary">전체 관계 CSV</button></div></header>
+      <div id="conn-status" class="connection-status" role="status" aria-live="polite"></div>
+      <section id="conn-type-picker" class="connection-type-picker"><h3>1. 재난문자 유형 선택</h3><p class="connection-help">호우·태풍 등 데이터에 있는 유형을 누르면 법정동코드를 거쳐 병원·대피소로 연결되는 과정을 볼 수 있어요.</p><div id="conn-type-options" class="connection-type-options"></div></section>
+      <section id="conn-alert-picker" class="connection-type-picker"><h3>2. 개별 재난문자 선택</h3><p id="conn-alert-choice-count" class="connection-help"></p><div class="control"><select id="conn-alert-choice" aria-label="연결을 확인할 개별 재난문자"><option value="">전체 문자 집계</option></select></div><div class="connection-form-actions"><button type="button" id="conn-alert-choice-more" class="connection-button secondary" hidden>문자 더 불러오기</button><button type="button" id="conn-alert-choice-all" class="connection-button secondary">같은 유형 전체 문자</button></div></section>
+      <div id="conn-summary" class="connection-summary"></div>
+      <section id="conn-k2-map-section" class="connection-map-section" hidden><div class="connection-map-heading"><h3>K2 · 주변 안전시설 연결 지도</h3><button type="button" id="conn-map-fit" class="connection-button secondary">반경 맞춤</button></div><p id="conn-map-status" class="connection-help"></p><div id="conn-k2-map" class="connection-k2-map" aria-label="K2 기준 시설과 주변 시설 지도"></div><div class="connection-legend"><span><i class="conn-dot source"></i>기준 시설</span><span><i class="conn-dot hospital"></i>병원</span><span><i class="conn-dot shelter"></i>대피소</span><span>원: 선택 반경 · 선: 시설 간 직선 연결</span></div><p id="conn-map-selection" class="connection-selected">지도 시설을 선택하면 이름·직선거리와 연결 근거를 확인할 수 있어요.</p></section>
+      <p id="conn-flow-caption" class="connection-flow-caption">2. 재난문자 → K1 법정동코드 → 병원·대피소 연결</p>
+      <div class="connection-toolbar"><div class="segments" id="conn-view"><button type="button" data-conn-view="graph" aria-pressed="true">노드 그래프</button><button type="button" data-conn-view="boxes" aria-pressed="false">박스 연결도</button></div><div class="connection-zoom"><button type="button" id="conn-zoom-out" aria-label="연결도 축소">−</button><button type="button" id="conn-fit">범위 맞춤</button><button type="button" id="conn-zoom-in" aria-label="연결도 확대">＋</button></div></div>
+      <div class="connection-legend"><span><i class="conn-dot alert"></i>재난문자</span><span><i class="conn-dot region"></i>지역</span><span><i class="conn-dot hospital"></i>병원</span><span><i class="conn-dot shelter"></i>대피시설</span></div>
+      <div id="conn-breadcrumb" class="connection-breadcrumb"></div>
+      <div class="connection-canvas"><svg id="conn-diagram" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="재난문자·지역·시설 연결도"></svg></div>
+      <p id="conn-diagram-note" class="connection-help"></p>
+      <section id="conn-code-panel" class="connection-code-panel"><h3>실제 수신 법정동코드별 연결</h3><p id="conn-code-count" class="connection-help"></p><div id="conn-code-list" class="connection-code-list"></div><button type="button" id="conn-code-more" class="connection-button secondary" hidden>법정동코드 더 보기</button></section>
+      <div class="connection-lower"><section class="connection-records"><div id="conn-record-tabs" class="connection-record-tabs"></div><p id="conn-record-count" class="connection-help"></p><div id="conn-records"></div><button type="button" id="conn-more" class="connection-button secondary" hidden>기록 더 펼치기</button></section><section class="connection-inspector"><h3>기록과 연결 근거</h3><div id="conn-inspector"><p class="connection-help">노드 또는 연결선을 선택해 실제 기록과 연결 근거를 확인하세요.</p></div></section></div>
+      <section id="conn-trend" class="connection-trend"></section>
+      <p class="connection-help">CSV는 현재 펼친 일부 기록이 아닌 검색 조건의 전체 관계를 저장합니다. K1은 문자→지역과 지역→시설 관계를 각각 저장하며, 시설은 종류+ID로 구분합니다. SVG는 현재 펼친 연결도를 저장합니다.</p>
+    </section>
   </main>
   <noscript>SafeOn을 사용하려면 브라우저에서 JavaScript를 켜주세요.</noscript>
 </body>

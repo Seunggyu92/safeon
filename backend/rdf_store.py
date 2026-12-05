@@ -9,6 +9,7 @@ from rdflib.namespace import RDF
 
 from .config import PROJECT_ROOT, source_paths
 from .facilities import Facility, KOAD, SCHEMA, read_hospitals, read_shelters
+from .jsonld_sources import adapt_jsonld, parse_jsonld
 from .regions import AREA_URI_PREFIX, area_code, load_region_names
 
 
@@ -132,7 +133,7 @@ def _validate(store: RDFStore) -> dict:
             "invalid_coordinates", "invalid_area_uri", "area_code_mismatch",
             "conflicting_area_uri")) > len(findings),
         "area_uri_rule": AREA_URI_PREFIX + "{10-digit-code}",
-        "alert_region_uri_note": "Alert region URIs use a separate /emergency-alerts/id/region/{source-id} scheme. No legal-dong mapping was assumed.",
+        "alert_region_uri_note": "JSON-LD koso:legalDongCode is used directly for the common area URI; recipient names and source IDs are retained.",
     }
 
 
@@ -143,12 +144,15 @@ def load_store(paths: dict[str, Path] | None = None) -> RDFStore:
     for kind in ("shelters", "hospitals", "alerts"):
         path = paths[kind].resolve()
         if not path.is_file():
-            raise FileNotFoundError(f"{kind} RDF/XML missing: {path}")
+            raise FileNotFoundError(f"{kind} data file missing: {path}")
+        if path.suffix.lower() not in {".jsonld", ".json-ld", ".json"}:
+            raise ValueError(f"Expected a JSON-LD source file: {path}")
         graph = dataset.graph(GRAPH_IDS[kind])
         try:
-            graph.parse(path, format="xml")
+            parse_jsonld(graph, path)
+            adapt_jsonld(graph, kind)
         except Exception as exc:
-            raise ValueError(f"RDF/XML parse failed for {kind}: {path}: {exc}") from exc
+            raise ValueError(f"JSON-LD loading failed for {kind}: {path}: {exc}") from exc
         graphs[kind] = graph
         paths[kind] = path
     facilities = tuple(read_shelters(graphs["shelters"]) + read_hospitals(graphs["hospitals"]))

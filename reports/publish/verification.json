@@ -1,0 +1,57 @@
+{
+  "self_contained_startup": true,
+  "frontend_assets_present": [
+    "./",
+    "app.js",
+    "assets/api-integration.js",
+    "assets/boundaries.js",
+    "assets/catalog.js",
+    "assets/config.js",
+    "assets/connections.css",
+    "assets/connections.js",
+    "assets/leaflet.css",
+    "assets/leaflet.js",
+    "styles.css"
+  ],
+  "sources": [
+    {
+      "kind": "shelters",
+      "path": "data/civil_defense_shelter_csv.jsonld",
+      "bytes": 21431092,
+      "records": 18814,
+      "sha256": "a03e54d21dcfc7cf5334aef3a181901e7c6317b7255c4f9b4cc78886a20b0562",
+      "original_bytes_match": true
+    },
+    {
+      "kind": "hospitals",
+      "path": "data/hospital_flat.jsonld",
+      "bytes": 246352,
+      "records": 529,
+      "sha256": "81dc0d74ccbcfdbf3848b2b7045dd36b41b151ac5d1687e7462817ab7fe1700f",
+      "original_bytes_match": true
+    },
+    {
+      "kind": "alerts",
+      "path": "data/긴급재난문자_정제완료.jsonld",
+      "bytes": 49835135,
+      "records": 60081,
+      "sha256": "36f795707134cffbee9e46aa97dc68af7d67773a893b51188fb8d84e80b0bd4f",
+      "original_bytes_match": true
+    }
+  ],
+  "multi_region_message": {
+    "id": "205213",
+    "codes": [
+      "4886000000",
+      "4887000000",
+      "4888000000"
+    ],
+    "hospitals": 3,
+    "shelters": 46
+  },
+  "nearby_map_30km": {
+    "source": "A2600008",
+    "total": 293
+  },
+  "passed": true
+}

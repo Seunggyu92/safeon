@@ -10,13 +10,17 @@ from .rdf_store import load_store
 from .alerts import AlertIndex
 from .api.alerts import router as alerts_router
 from .api.statistics import router as statistics_router
+from .connections import ConnectionIndex
+from .api.connections import router as connections_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.rdf_store = load_store()
     app.state.alert_index = AlertIndex(app.state.rdf_store.graph("alerts"))
+    app.state.connection_index = ConnectionIndex(app.state.rdf_store, app.state.alert_index)
     yield
+    del app.state.connection_index
     del app.state.alert_index
     del app.state.rdf_store
 
@@ -34,6 +38,7 @@ app.add_middleware(
 app.include_router(facilities_router)
 app.include_router(alerts_router)
 app.include_router(statistics_router)
+app.include_router(connections_router)
 
 
 @app.get("/api/health", tags=["system"])

@@ -1,0 +1,175 @@
+{
+  "sources": {
+    "shelters": {
+      "path": "C:\\Users\\USER\\Desktop\\대피소 데이터\\safeon-mke\\safeon-mke\\data\\civil_defense_shelter_csv.jsonld",
+      "sha256": "a03e54d21dcfc7cf5334aef3a181901e7c6317b7255c4f9b4cc78886a20b0562",
+      "records": 18814
+    },
+    "hospitals": {
+      "path": "C:\\Users\\USER\\Desktop\\대피소 데이터\\safeon-mke\\safeon-mke\\data\\hospital_flat.jsonld",
+      "sha256": "81dc0d74ccbcfdbf3848b2b7045dd36b41b151ac5d1687e7462817ab7fe1700f",
+      "records": 529
+    },
+    "alerts": {
+      "path": "C:\\Users\\USER\\Desktop\\대피소 데이터\\safeon-mke\\safeon-mke\\data\\긴급재난문자_정제완료.jsonld",
+      "sha256": "36f795707134cffbee9e46aa97dc68af7d67773a893b51188fb8d84e80b0bd4f",
+      "records": 60081
+    }
+  },
+  "cases": [
+    {
+      "params": {},
+      "expected": 60081,
+      "list": 60081,
+      "statistics": 60081,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "view": "map"
+      },
+      "expected": 42716,
+      "list": 42716,
+      "statistics": 42716,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "region_code": "4311000000"
+      },
+      "expected": 374,
+      "list": 374,
+      "statistics": 374,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "region_code": "4311000000",
+        "view": "map"
+      },
+      "expected": 202,
+      "list": 202,
+      "statistics": 202,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "start_date": "2023-09-01",
+        "end_date": "2023-09-01"
+      },
+      "expected": 71,
+      "list": 71,
+      "statistics": 71,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "region_code": "4311000000",
+        "view": "map",
+        "disaster_type": "3",
+        "emergency_level": "4372",
+        "start_date": "2024-07-01",
+        "end_date": "2024-07-31"
+      },
+      "expected": 11,
+      "list": 11,
+      "statistics": 11,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "q": "호우",
+        "start_date": "2024-07-01",
+        "end_date": "2024-07-31"
+      },
+      "expected": 778,
+      "list": 778,
+      "statistics": 778,
+      "all_region_buckets_match": true
+    },
+    {
+      "params": {
+        "q": "__safeon_no_result_8371__"
+      },
+      "expected": 0,
+      "list": 0,
+      "statistics": 0,
+      "all_region_buckets_match": true
+    }
+  ],
+  "active_shelters": 17229,
+  "facility_map_checks": [
+    {
+      "params": {},
+      "expected": 19343,
+      "returned": 19343,
+      "all_ids_match": true
+    },
+    {
+      "params": {
+        "status": "사용중"
+      },
+      "expected": 17758,
+      "returned": 17758,
+      "all_ids_match": true
+    },
+    {
+      "params": {
+        "kind": "hospital",
+        "status": "사용중"
+      },
+      "expected": 529,
+      "returned": 529,
+      "all_ids_match": true
+    },
+    {
+      "params": {
+        "q": "금천동"
+      },
+      "expected": 1,
+      "returned": 1,
+      "all_ids_match": true
+    },
+    {
+      "params": {
+        "west": 127.47,
+        "south": 36.62,
+        "east": 127.51,
+        "north": 36.66,
+        "status": "사용중"
+      },
+      "expected": 63,
+      "returned": 63,
+      "all_ids_match": true
+    }
+  ],
+  "maximum_recipients_preserved": 80,
+  "health_counts": {
+    "missing_parcel_address": 19343,
+    "missing_category": 19343,
+    "shelters_objects": 18814,
+    "shelters_declared_areas": 3349,
+    "missing_phone_2": 529,
+    "hospitals_objects": 529,
+    "hospitals_declared_areas": 477,
+    "alerts_objects": 60081,
+    "alert_region_uris": 3569,
+    "alert_region_uris_outside_safeon_scheme": 0,
+    "missing_coordinates": 0,
+    "missing_name_norm": 0,
+    "missing_road_address": 0,
+    "missing_phone": 0,
+    "missing_identifier": 0,
+    "duplicate_identifier": 0,
+    "missing_name": 0,
+    "missing_area_link": 0,
+    "invalid_area_link": 0,
+    "undeclared_area_link": 0,
+    "incomplete_coordinates": 0,
+    "invalid_coordinates": 0,
+    "invalid_area_uri": 0,
+    "area_code_mismatch": 0,
+    "conflicting_area_uri": 0
+  },
+  "passed": true
+}

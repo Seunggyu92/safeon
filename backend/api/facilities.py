@@ -49,6 +49,7 @@ def _list(
     include_children: bool, category_code: str | None, category: str | None,
     status: str | None, lat: float | None, lon: float | None,
     radius_m: float | None, sort: str, limit: int, offset: int,
+    bounds: tuple[float, float, float, float] | None = None,
 ) -> dict:
     origin = _origin(lat, lon, radius_m, sort)
     if region_code and not CODE_RE.fullmatch(region_code):
@@ -76,6 +77,15 @@ def _list(
             continue
         if row.latitude is None or row.longitude is None:
             without_coordinates += 1
+        if bounds is not None:
+            west, south, east, north = bounds
+            if row.latitude is None or row.longitude is None or not south <= row.latitude <= north:
+                continue
+            if west <= east:
+                if not west <= row.longitude <= east:
+                    continue
+            elif not (row.longitude >= west or row.longitude <= east):
+                continue
         distance = _distance(origin, row) if origin else None
         if radius_m is not None and (distance is None or distance > radius_m):
             continue
@@ -91,6 +101,37 @@ def _list(
         "distance_type": "WGS84_geodesic_straight_line" if origin else None,
         "items": [row.json(distance) for row, distance in rows[offset:offset + limit]],
     }
+
+
+@router.get("/facilities/map")
+def map_facilities(
+    west: float = Query(ge=-180, le=180), south: float = Query(ge=-90, le=90),
+    east: float = Query(ge=-180, le=180), north: float = Query(ge=-90, le=90),
+    kind: Literal["hospital", "shelter"] | None = None,
+    q: str | None = None, region_code: str | None = None, include_children: bool = True,
+    status: str | None = None, lat: float | None = None, lon: float | None = None,
+    radius_m: float | None = None, store: RDFStore = Depends(get_store),
+):
+    """Every matching coordinate in the viewport, independently of list pagination.
+
+    The frontend groups nearby points; no facility is dropped by a marker cap.
+    For a combined map the operating-status condition applies only to shelters.
+    """
+    if not all(math.isfinite(v) for v in (west, south, east, north)) or south > north:
+        raise HTTPException(422, detail="Invalid map bounds")
+    _origin(lat, lon, radius_m, "name")
+    items = []
+    kinds = (kind,) if kind else ("hospital", "shelter")
+    for selected_kind in kinds:
+        result = _list(store, selected_kind, q, region_code, include_children, None, None,
+                       status if selected_kind == "shelter" else None, lat, lon, radius_m,
+                       "name", len(store.facilities), 0, bounds=(west, south, east, north))
+        items.extend({key: row[key] for key in (
+            "id", "kind", "name", "road_address", "parcel_address", "region_code",
+            "latitude", "longitude", "distance_m",
+        )} for row in result["items"])
+    return {"total": len(items), "items": items,
+            "bounds": {"west": west, "south": south, "east": east, "north": north}}
 
 
 def _common(

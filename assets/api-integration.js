@@ -5,9 +5,11 @@ const apiRequests = {
   alerts: { key: null, status: "idle", version: 0 },
 };
 let apiStatistics = null;
+let apiMapStatistics = null;
 let apiMetadata = null;
 let apiMetadataPromise;
 const apiDetails = new Map();
+const apiFacilityMap = { key: null, version: 0, status: "idle", items: [] };
 let apiDetailController;
 let apiDetailVersion = 0;
 
@@ -95,7 +97,7 @@ function apiFacilityParams() {
     q: $("query").value, region_code: state.nearby ? null : state.region,
     include_children: true, kind: state.kind === "all" ? null : state.kind,
     status: $("include-inactive").checked ? null : "사용중",
-    lat: state.origin?.[0], lon: state.origin?.[1], radius_m: state.nearby ? NEARBY_KM * 1000 : null,
+    lat: state.origin?.[0], lon: state.origin?.[1], radius_m: state.nearby ? state.radiusKm * 1000 : null,
     sort: state.origin && $("sort").value === "distance" ? "distance" : "name",
   };
 }
@@ -123,6 +125,56 @@ async function apiFacilityWindow(params, size, signal) {
   return { total: hospitals.total + shelters.total, items: items.slice(0, size) };
 }
 
+function apiClearMapFacilities() {
+  apiFacilityMap.controller?.abort();
+  ++apiFacilityMap.version;
+  Object.assign(apiFacilityMap, { key: null, status: "idle", items: [], total: 0 });
+}
+
+function apiMapFacilityParams() {
+  const { sort, ...params } = apiFacilityParams();
+  // Map coordinates do not need distance calculations outside a radius search.
+  if (!params.radius_m) { delete params.lat; delete params.lon; }
+  const bounds = map.getBounds();
+  const wrap = (longitude) => ((longitude + 180) % 360 + 360) % 360 - 180;
+  const wide = bounds.getEast() - bounds.getWest() >= 360;
+  return { ...params,
+    west: wide ? -180 : Number(wrap(bounds.getWest()).toFixed(6)),
+    east: wide ? 180 : Number(wrap(bounds.getEast()).toFixed(6)),
+    south: Number(Math.max(-90, bounds.getSouth()).toFixed(6)),
+    north: Number(Math.min(90, bounds.getNorth()).toFixed(6)),
+  };
+}
+
+function apiMapFacilityRows() {
+  const statusElement = $("map-results");
+  if (state.view !== "facilities" || (state.region === null && !state.nearby)) {
+    apiClearMapFacilities(); statusElement.hidden = true;
+    return [];
+  }
+  const params = apiMapFacilityParams();
+  const key = JSON.stringify(params);
+  if (apiFacilityMap.key !== key) {
+    apiFacilityMap.controller?.abort();
+    const controller = new AbortController();
+    const version = ++apiFacilityMap.version;
+    Object.assign(apiFacilityMap, { key, controller, status: "loading", items: [], total: 0 });
+    apiGet("/api/facilities/map", params, controller.signal).then((data) => {
+      if (controller.signal.aborted || version !== apiFacilityMap.version || state.view !== "facilities") return;
+      Object.assign(apiFacilityMap, { status: "ready", items: data.items.map(apiFacility), total: data.total });
+      drawMarkers();
+    }).catch((error) => {
+      if (controller.signal.aborted || version !== apiFacilityMap.version) return;
+      Object.assign(apiFacilityMap, { status: "failed", error: error.message });
+      drawMarkers();
+    });
+  }
+  statusElement.hidden = false;
+  if (apiFacilityMap.status === "loading") statusElement.textContent = "지도 영역의 시설을 불러오는 중…";
+  if (apiFacilityMap.status === "failed") statusElement.innerHTML = `${escape(apiFacilityMap.error)} <button type="button" data-map-retry>지도 다시 불러오기</button>`;
+  return apiFacilityMap.status === "ready" ? apiFacilityMap.items : [];
+}
+
 function apiRenderFacilities() {
   if (state.region === null && !state.nearby) {
     apiRequests.facilities.controller?.abort();
@@ -142,14 +194,17 @@ function apiRenderFacilities() {
     (data) => {
       const adapted = data.items.map(apiFacility);
       facilities = adapted; visibleFacilities = adapted;
+      const selected = state.facilityDetailOpen ? facilityById.get(state.selectedFacility) : null;
       facilityById.clear(); adapted.forEach((row) => facilityById.set(row.id, row));
+      if (selected) facilityById.set(selected.id, selected);
       apiRequests.facilities.total = data.total;
     }, () => { visibleFacilities = []; facilities = []; facilityById.clear(); state.facilityDetailOpen = false; });
   if (status !== "ready") { apiPending("facilities"); return; }
-  const current = visibleFacilities.find((row) => row.id === state.selectedFacility);
+  const current = state.facilityDetailOpen ? facilityById.get(state.selectedFacility)
+    : visibleFacilities.find((row) => row.id === state.selectedFacility);
   state.selectedFacility = (current || visibleFacilities[0])?.id || "";
   $("workspace").dataset.detailOpen = String(state.facilityDetailOpen);
-  $("result-count").textContent = `${count(apiRequests.facilities.total)}개 · ${selectedRegionLabel()} · 현재 ${count(visibleFacilities.length)}개 표시`;
+  $("result-count").textContent = `총 ${count(apiRequests.facilities.total)}개 · ${selectedRegionLabel()} · 목록 ${count(visibleFacilities.length)}개`;
   renderList(visibleFacilities.map((row) => makeCard({
     id: row.id, kind: row.kind, meta: types[row.kind], title: row.name, subtitle: row.address || "주소 미제공",
     aside: distanceText(distance(row)), active: row.id === state.selectedFacility && state.facilityDetailOpen,
@@ -200,21 +255,31 @@ function apiAlert(raw) {
   };
 }
 
+function apiLoadAlertResults(params, sort, size, signal) {
+  const stats = apiGet("/api/statistics/alerts", params, signal);
+  // Region selection narrows the list and summary, while the map compares all districts.
+  const mapStats = params.region_code
+    ? apiGet("/api/statistics/alerts", { ...params, region_code: null }, signal)
+    : stats;
+  return Promise.all([
+    apiWindow("/api/alerts", { ...params, sort }, size, signal),
+    stats,
+    mapStats,
+  ]);
+}
+
 function apiRenderAlerts() {
   const params = apiAlertParams();
   const requestKey = JSON.stringify([params, $("alert-sort").value, state.alertLimit]);
   const status = apiBegin("alerts", requestKey,
-    (signal) => Promise.all([
-      apiWindow("/api/alerts", { ...params, sort: $("alert-sort").value }, state.alertLimit, signal),
-      apiGet("/api/statistics/alerts", params, signal),
-    ]),
-    ([list, stats]) => {
+    (signal) => apiLoadAlertResults(params, $("alert-sort").value, state.alertLimit, signal),
+    ([list, stats, mapStats]) => {
       if (list.total !== stats.total) throw new Error("목록·통계 건수가 일치하지 않아요.");
       messages = list.items.map(apiAlert); visibleAlerts = messages;
-      apiStatistics = stats; apiRequests.alerts.total = list.total;
-    }, () => { messages = []; visibleAlerts = []; apiStatistics = null; });
+      apiStatistics = stats; apiMapStatistics = mapStats; apiRequests.alerts.total = list.total;
+    }, () => { messages = []; visibleAlerts = []; apiStatistics = null; apiMapStatistics = null; });
   if (status !== "ready") { apiPending("alerts"); return; }
-  state.selectedAlert = messages.find((r) => r.id === state.selectedAlert?.id) || messages[0] || null;
+  state.selectedAlert = state.linkedAlert || messages.find((r) => r.id === state.selectedAlert?.id) || messages[0] || null;
   $("result-count").textContent = `재난문자 ${count(apiStatistics.total)}건 · ${$("alert-scope").value === "map" ? "지도 활용 가능 문자" : "전체 문자"}`;
   renderList(messages.map((message) => makeCard({
     id: message.id, kind: "alert", meta: `${message.type} · ${message.sent.slice(0, 16).replace("T", " ")}`,
